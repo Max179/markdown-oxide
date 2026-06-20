@@ -1777,17 +1777,24 @@ fn matches_path_or_file(file_ref_text: &str, refname: Option<Refname>) -> bool {
             let chars: Vec<char> = file_ref_text.chars().collect();
             match chars.as_slice() {
                 &['.', '/', ref path @ ..] | &['/', ref path @ ..] => {
-                    Some(String::from_iter(path) == refname_path)
+                    Some(strip_markdown_extension(&String::from_iter(path)) == refname_path)
                 }
-                path => Some(String::from_iter(path) == refname_path),
+                path => Some(strip_markdown_extension(&String::from_iter(path)) == refname_path),
             }
         } else {
             let last_segment = refname.link_file_key()?;
 
-            Some(file_ref_text.to_lowercase() == last_segment.to_lowercase())
+            Some(
+                strip_markdown_extension(file_ref_text).to_lowercase()
+                    == last_segment.to_lowercase(),
+            )
         }
     })()
     .is_some_and(|b| b)
+}
+
+fn strip_markdown_extension(path: &str) -> &str {
+    path.strip_suffix(".md").unwrap_or(path)
 }
 
 // tests
@@ -2677,6 +2684,34 @@ Another paragraph.";
                 ..Default::default()
             })
         )
+    }
+
+    #[test]
+    fn test_markdown_link_with_md_extension_matches_nested_file() {
+        let path = Path::new("/home/vault/src/example.md");
+        let path_buf = path.to_path_buf();
+        let md_file = MDFile::default();
+        let referenceable: Referenceable = Referenceable::File(&path_buf, &md_file);
+        let root_dir = Path::new("/home/vault");
+
+        assert!(super::matches_path_or_file(
+            "src/example.md",
+            referenceable.get_refname(root_dir),
+        ));
+    }
+
+    #[test]
+    fn test_markdown_link_with_md_extension_matches_file_name() {
+        let path = Path::new("/home/vault/example.md");
+        let path_buf = path.to_path_buf();
+        let md_file = MDFile::default();
+        let referenceable: Referenceable = Referenceable::File(&path_buf, &md_file);
+        let root_dir = Path::new("/home/vault");
+
+        assert!(super::matches_path_or_file(
+            "example.md",
+            referenceable.get_refname(root_dir),
+        ));
     }
 
     #[test]
